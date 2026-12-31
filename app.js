@@ -3,23 +3,7 @@
 const base=script.dataset.base;
 const IMAGE_MODEL = "gemini-2.5-flash-image";
 const TEXT_MODEL = "gemini-3-flash-preview";
-function transport(model, payload, signal) {
-const apiKey = "";
-let endpoint;
-if (model === TEXT_MODEL) {
-endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=" + apiKey;
-} else if (model === IMAGE_MODEL) {
-endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=" + apiKey;
-} else {
-throw Error("AI_INPUT_INVALID");
-}
-return fetch(endpoint, {
-method: "POST",
-headers: {"Content-Type": "application/json"},
-signal,
-body: JSON.stringify(payload)
-});
-}
+const transport=typeof script.linggauTransport==="function"?script.linggauTransport:null;
 const TYPES = ["image/jpeg","image/png","image/webp"];
 const RATIOS = ["1:1","4:5","3:4","4:3","9:16","16:9"];
 const MAX_IMAGE = 8*1024*1024, MAX_TOTAL = 12*1024*1024;
@@ -56,6 +40,7 @@ const cancel=()=>controller.abort();let timedOut=false;
 for(const signal of signals){if(signal.aborted)cancel();else signal.addEventListener("abort",cancel,{once:true});}
 const timer=setTimeout(()=>{timedOut=true;controller.abort();},120000);
 try{
+if (!transport) throw Error("AI_BRIDGE_NOT_CONNECTED");
 const response=await transport(model,payload,controller.signal);
 if(!response.ok){
 const info=await response.json().catch(()=>null);
@@ -86,7 +71,7 @@ throw e;
 }finally{clearTimeout(timer);for(const signal of signals)signal.removeEventListener("abort",cancel);inFlight=false;}
 }
 const aiBridge=Object.freeze({
-available:true,
+available:Boolean(transport), shellUpdateRequired:!transport,
 editImage:req=>request("edit",req),
 generateImage:req=>request("image",req),
 generateText:req=>request("text",req)
@@ -221,7 +206,7 @@ const top=el("header",null,"top");
 const brand=el("div",null,"brand");
 const mark=el("img",null,"brandmark");mark.alt="";mark.src=base+"/linggau-mark.svg";brand.append(mark);
 const identity=el("div");identity.append(el("strong","Linggau AI Studio"),el("small","Studio kerja · v"+version+(revision?" · "+revision.slice(0,7):"")));brand.append(identity);
-const ready=el("small",Object.values(client.available()).some(Boolean)?"Koneksi AI belum diuji":"Sebagian alat perlu koneksi AI","bridge-status");
+const ready=el("small",ai?.shellUpdateRequired?"Perbarui kode Canvas sekali untuk mengaktifkan AI":Object.values(client.available()).some(Boolean)?"Koneksi AI belum diuji":"Sebagian alat perlu koneksi AI","bridge-status");
 const report=el("a","Laporkan masalah","report-link");
 report.href="https://wa.me/6283160697880?text=Mau%20laporkan%20masalah%20bug%20tool%20Linggau%20AI%20Studio";report.target="_blank";report.rel="noopener noreferrer";
 report.title="Jika menemukan fitur bermasalah, laporkan ke admin melalui WhatsApp.";
@@ -508,14 +493,14 @@ if(answer)messages.scrollTop+=answer.getBoundingClientRect().top-messages.getBou
 }
 }
 function resizeComposer(){field.style.height="auto";field.style.height=Math.max(44,Math.min(112,field.scrollHeight))+"px";}
-function refreshChat(){send.disabled=active||!field.value.trim()||!client.available().textToText;field.disabled=active;if(!active&&!client.available().textToText)status.textContent=friendlyError(Error("AI_BRIDGE_NOT_CONNECTED"));fresh.disabled=active;send.textContent=active?"…":"↑";send.setAttribute("aria-label",active?"Pesan sedang diproses":"Kirim pesan");send.title=active?"Pesan sedang diproses":"Kirim pesan";send.setAttribute("aria-busy",String(active));resizeComposer();setNav();}
+function refreshChat(){send.disabled=active||!field.value.trim()||!client.available().textToText;field.disabled=active;if(!active&&!client.available().textToText)status.textContent=ai?.shellUpdateRequired?"Kode Canvas lama. Tempel kode Canvas terbaru sekali; alat lokal tetap dapat digunakan.":friendlyError(Error("AI_BRIDGE_NOT_CONNECTED"));fresh.disabled=active;send.textContent=active?"…":"↑";send.setAttribute("aria-label",active?"Pesan sedang diproses":"Kirim pesan");send.title=active?"Pesan sedang diproses":"Kirim pesan";send.setAttribute("aria-busy",String(active));resizeComposer();setNav();}
 field.addEventListener("input",refreshChat);
 field.addEventListener("keydown",e=>{
 if(e.key!=="Enter"||e.shiftKey||e.ctrlKey||e.altKey||e.metaKey||e.isComposing||e.keyCode===229)return;
 e.preventDefault();if(!active&&field.value.trim())form.requestSubmit();
 });
 form.addEventListener("submit",async e=>{
-e.preventDefault();if(active||disposed||!field.value.trim())return;if(!client.available().textToText){status.textContent=friendlyError(Error("AI_BRIDGE_NOT_CONNECTED"));return;}
+e.preventDefault();if(active||disposed||!field.value.trim())return;if(!client.available().textToText){status.textContent=ai?.shellUpdateRequired?"Kode Canvas lama. Tempel kode Canvas terbaru sekali; alat lokal tetap dapat digunakan.":friendlyError(Error("AI_BRIDGE_NOT_CONNECTED"));return;}
 const input=field.value.trim();let prompt;try{prompt=conversation.prompt(input);}catch(e){status.textContent=friendlyError(e);return;}closeConfirmation();active=true;started=true;info.open=false;draw(input);status.textContent="Memproses pesan…";refreshChat();
 try{const res=await client.chat(prompt);if(disposed||signal?.aborted)return;conversation.append(input,res.text);field.value="";draw("",true);status.textContent="";ready.textContent="AI teks · permintaan terakhir berhasil";}
 catch(e){if(!disposed){draw(input,false,true);status.textContent=friendlyError(e);ready.textContent="Proses belum berhasil";}}
@@ -612,7 +597,7 @@ else{try{const route=processingRoute(f,true,{...values,transparent});available=!
 }
 }
 if(!reason&&f.fields.some(p=>p.required&&(!precision||(!transparent&&p.id==="sceneBrief"))&&!String(values[p.id]||"").trim()))reason="Lengkapi kolom wajib.";
-if(!reason&&!available&&!active)reason="Koneksi AI belum tersedia. Buka ulang aplikasi.";
+if(!reason&&!available&&!active)reason=ai?.shellUpdateRequired?"Kode Canvas lama. Tempel kode Canvas terbaru sekali.":"Koneksi AI belum tersedia. Buka ulang aplikasi.";
 if(!reason&&!active&&available){try{preflightPrompt(f,precision,{...values,transparent},slots);}catch(e){reason=friendlyError(e);}}
 blocker.textContent=active?"":reason;blocker.hidden=!blocker.textContent;
 form.classList.toggle("precision-active",precision);

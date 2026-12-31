@@ -9,6 +9,7 @@
 
 (function () {
   "use strict";
+  const entry = document.currentScript;
   const REPO = "cuan74468-ux/linggau-ai-cdn";
   const CDN = "https://cdn.jsdelivr.net/gh/" + REPO;
   const FASTLY = "https://fastly.jsdelivr.net/gh/" + REPO;
@@ -57,6 +58,7 @@
     return new Promise((selesai) => {
       const s = document.createElement("script");
       s.dataset.base = base;
+      if (typeof entry?.linggauTransport === "function") s.linggauTransport = entry.linggauTransport;
       s.integrity = integrity;
       s.crossOrigin = "anonymous";
       s.src = base + "/app.js";
