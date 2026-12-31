@@ -8,11 +8,12 @@
 // TIDAK memuat kunci API, token, email, atau rahasia apa pun.
 
 (function () {
+  "use strict";
   const REPO = "cuan74468-ux/linggau-ai-cdn";
   const CDN = "https://cdn.jsdelivr.net/gh/" + REPO;
   const FASTLY = "https://fastly.jsdelivr.net/gh/" + REPO;
   const API = "https://api.github.com/repos/" + REPO + "/commits/main";
-  const BERKAS = ["styles.css", "app.js", "version.json"];
+
 
   function galat(pesan) {
     const el = document.getElementById("__loader");
@@ -33,7 +34,7 @@
 
   async function shaTerbaru() {
     try {
-      const r = await fetch(API, { cache: "no-store", credentials: "omit" });
+      const r = await fetch(API, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(9000) });
       if (!r.ok) return null;
       const j = await r.json();
       return typeof j?.sha === "string" && /^[0-9a-f]{40}$/.test(j.sha) ? j.sha : null;
@@ -44,12 +45,30 @@
 
   async function ambilDari(base, path) {
     try {
-      const r = await fetch(base + "/" + path, { cache: "no-cache", credentials: "omit" });
+      const r = await fetch(base + "/" + path, { cache: "no-cache", credentials: "omit", signal: AbortSignal.timeout(9000) });
       if (!r.ok) return null;
       return await r.text();
     } catch {
       return null;
     }
+  }
+
+  function muatApp(base) {
+    return new Promise((selesai) => {
+      const s = document.createElement("script");
+      s.dataset.base = base;
+      s.src = base + "/app.js";
+      const timer = setTimeout(() => akhir(null), 15000);
+      function akhir(mulai) {
+        clearTimeout(timer);
+        s.onload = s.onerror = null;
+        s.remove();
+        selesai(mulai);
+      }
+      s.onload = () => akhir(typeof s.mulai === "function" ? s.mulai : null);
+      s.onerror = () => akhir(null);
+      document.head.append(s);
+    });
   }
 
   async function main() {
@@ -59,55 +78,35 @@
     bases.push(CDN + "@main", FASTLY + "@main");
 
     let pakaiBase = null;
-    let css = null;
     for (const base of bases) {
-      css = await ambilDari(base, "styles.css");
-      if (css !== null) { pakaiBase = base; break; }
+      const [css, data] = await Promise.all([
+        ambilDari(base, "styles.css"), ambilDari(base, "version.json")
+      ]);
+      if (!css?.includes(".akses-layar") || !data) continue;
+      let versi;
+      try { versi = JSON.parse(data); } catch { continue; }
+      if (!versi?.versi || !/^[a-f0-9]{40}$/.test(versi.commit)) continue;
+      const mulai = await muatApp(base);
+      if (!mulai) continue;
+      const root = document.createElement("main");
+      root.id = "app";
+      await mulai(root, versi.versi, versi.commit);
+      if (!root.childElementCount) throw Error("MOUNT_KOSONG");
+      const style = document.createElement("style");
+      style.textContent = css;
+      document.head.append(style);
+      document.getElementById("__loader").replaceWith(root);
+      pakaiBase = base;
+      break;
     }
     if (!pakaiBase) {
-      galat("Server aplikasi tidak dapat dijangkau.");
+      galat("Berkas aplikasi tidak dapat dimuat dari server.");
       return;
     }
-
-    // 1) styles
-    const style = document.createElement("style");
-    style.setAttribute("data-linggau-fresh", "1");
-    style.textContent = css;
-    document.head.append(style);
-    document.querySelectorAll('link[rel="stylesheet"][href*="linggau-ai-cdn"]').forEach((l) => l.remove());
-
-    // 2) app bundle
-    const app = await ambilDari(pakaiBase, "app.js");
-    if (app === null) {
-      galat("Berkas aplikasi tidak dapat diunduh.");
-      return;
-    }
-    const blob = new Blob([app], { type: "text/javascript" });
-    const url = URL.createObjectURL(blob);
-    await new Promise((selesai, gagal) => {
-      const s = document.createElement("script");
-      s.src = url;
-      s.onload = () => selesai();
-      s.onerror = () => gagal(new Error("APP_SCRIPT_FAILED"));
-      document.head.append(s);
-    }).catch(() => {
-      galat("Berkas aplikasi gagal dijalankan.");
-    });
-
-    // 3) hapus layar loader
-    const loader = document.getElementById("__loader");
-    if (loader) loader.remove();
-    console.info("LINGGAU_BOOT_SELESAI", SHA_DIPAKAI(pakaiBase));
+    console.info("LINGGAU_BOOT_SELESAI", pakaiBase.split("@").pop());
   }
 
-  function SHA_DIPAKAI(base) {
-    return base.split("@").pop() || "main";
-  }
-
-  // Pastikan handler DOMContentLoaded yang didaftarkan setelah dokumen siap tetap jalan.
-  if (document.readyState !== "loading") {
-    Promise.resolve().then(() => document.dispatchEvent(new Event("DOMContentLoaded")));
-  }
-
-  main();
+  const mulai = () => main().catch(() => galat("Aplikasi gagal dijalankan."));
+  if (document.readyState !== "loading") mulai();
+  else document.addEventListener("DOMContentLoaded", mulai, { once: true });
 })();
