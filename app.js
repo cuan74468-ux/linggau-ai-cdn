@@ -1,15 +1,15 @@
 (function(script){
 "use strict";
 const base=script.dataset.base;
-const IMAGE_MODEL = "gemini-2.5-flash-image-preview";
-const TEXT_MODEL = "gemini-2.0-flash";
+const IMAGE_MODEL = "gemini-2.5-flash-image";
+const TEXT_MODEL = "gemini-3-flash-preview";
 function transport(model, payload, signal) {
 const apiKey = "";
 let endpoint;
 if (model === TEXT_MODEL) {
-endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=" + apiKey;
+endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=" + apiKey;
 } else if (model === IMAGE_MODEL) {
-endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image-preview:generateContent?key=" + apiKey;
+endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=" + apiKey;
 } else {
 throw Error("AI_INPUT_INVALID");
 }
@@ -221,7 +221,7 @@ const top=el("header",null,"top");
 const brand=el("div",null,"brand");
 const mark=el("img",null,"brandmark");mark.alt="";mark.src=base+"/linggau-mark.svg";brand.append(mark);
 const identity=el("div");identity.append(el("strong","Linggau AI Studio"),el("small","Studio kerja · v"+version+(revision?" · "+revision.slice(0,7):"")));brand.append(identity);
-const ready=el("small",client.available().imageToImage?"Koneksi AI tersedia":"Sebagian alat perlu koneksi AI","bridge-status");
+const ready=el("small",Object.values(client.available()).some(Boolean)?"Koneksi AI belum diuji":"Sebagian alat perlu koneksi AI","bridge-status");
 const report=el("a","Laporkan masalah","report-link");
 report.href="https://wa.me/6283160697880?text=Mau%20laporkan%20masalah%20bug%20tool%20Linggau%20AI%20Studio";report.target="_blank";report.rel="noopener noreferrer";
 report.title="Jika menemukan fitur bermasalah, laporkan ke admin melalui WhatsApp.";
@@ -517,7 +517,7 @@ e.preventDefault();if(!active&&field.value.trim())form.requestSubmit();
 form.addEventListener("submit",async e=>{
 e.preventDefault();if(active||disposed||!field.value.trim())return;if(!client.available().textToText){status.textContent=friendlyError(Error("AI_BRIDGE_NOT_CONNECTED"));return;}
 const input=field.value.trim();let prompt;try{prompt=conversation.prompt(input);}catch(e){status.textContent=friendlyError(e);return;}closeConfirmation();active=true;started=true;info.open=false;draw(input);status.textContent="Memproses pesan…";refreshChat();
-try{const res=await client.chat(prompt);if(disposed||signal?.aborted)return;conversation.append(input,res.text);field.value="";draw("",true);status.textContent="";ready.textContent="Siap digunakan";}
+try{const res=await client.chat(prompt);if(disposed||signal?.aborted)return;conversation.append(input,res.text);field.value="";draw("",true);status.textContent="";ready.textContent="AI teks · permintaan terakhir berhasil";}
 catch(e){if(!disposed){draw(input,false,true);status.textContent=friendlyError(e);ready.textContent="Proses belum berhasil";}}
 finally{active=false;if(!disposed){refreshChat();if(!compact.matches)field.focus({preventScroll:true});}}
 });
@@ -592,7 +592,7 @@ if(!resultContext||sameResultContext(resultContext,values,slots,contextMode()))r
 if(pendingReview?.state()==="pending")pendingReview.reject();
 pendingReview=null;resultContext=null;result=null;
 output.replaceChildren(el("h2","Pengaturan berubah"),el("p","Buat hasil baru agar sesuai dengan foto dan pilihan saat ini. Hasil yang sudah disimpan tetap tersedia di Aset sesi.","empty"));
-status.textContent="Pengaturan berubah. Proses kembali.";ready.textContent="Siap digunakan";
+status.textContent="Pengaturan berubah. Proses kembali.";
 }
 function refresh(){
 if(!active)invalidateChangedResult();

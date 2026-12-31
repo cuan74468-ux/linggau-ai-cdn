@@ -1,7 +1,7 @@
 // CANVAS BOOTSTRAP — self-resolving pointer (Pola Affiliate Go, tanpa kopya).
 //
 // Membaca SHA commit terbaru repo CDN publik lewat GitHub API (commits/main),
-// lalu memuat seluruh berkas dari jsDelivr @<sha>. Bila API gagal: jatuh ke @main
+// lalu memuat seluruh berkas dari jsDelivr @<sha> (cdn lalu fastly). Bila API gagal: jatuh ke @main
 // (cdn -> fastly). Semua base gagal -> tampilkan pesan galat Bahasa Indonesia,
 // TANPA fail-open dan tanpa layar kosong.
 //
@@ -43,9 +43,9 @@
     }
   }
 
-  async function ambilDari(base, path) {
+  async function ambilDari(base, path, integrity) {
     try {
-      const r = await fetch(base + "/" + path, { cache: "no-cache", credentials: "omit", signal: AbortSignal.timeout(9000) });
+      const r = await fetch(base + "/" + path, { cache: "no-cache", credentials: "omit", signal: AbortSignal.timeout(9000), ...(integrity ? { integrity } : {}) });
       if (!r.ok) return null;
       return await r.text();
     } catch {
@@ -53,10 +53,12 @@
     }
   }
 
-  function muatApp(base) {
+  function muatApp(base, integrity) {
     return new Promise((selesai) => {
       const s = document.createElement("script");
       s.dataset.base = base;
+      s.integrity = integrity;
+      s.crossOrigin = "anonymous";
       s.src = base + "/app.js";
       const timer = setTimeout(() => akhir(null), 15000);
       function akhir(mulai) {
@@ -74,19 +76,24 @@
   async function main() {
     const sha = await shaTerbaru();
     const bases = [];
-    if (sha) bases.push(CDN + "@" + sha);
+    if (sha) bases.push(CDN + "@" + sha, FASTLY + "@" + sha);
     bases.push(CDN + "@main", FASTLY + "@main");
 
     let pakaiBase = null;
     for (const base of bases) {
-      const [css, data] = await Promise.all([
-        ambilDari(base, "styles.css"), ambilDari(base, "version.json")
-      ]);
-      if (!css?.includes(".akses-layar") || !data) continue;
+      const data = await ambilDari(base, "version.json");
+      if (!data) continue;
       let versi;
       try { versi = JSON.parse(data); } catch { continue; }
       if (!versi?.versi || !/^[a-f0-9]{40}$/.test(versi.commit)) continue;
-      const mulai = await muatApp(base);
+      const appHash = versi.integrity?.["app.js"];
+      const cssHash = versi.integrity?.["styles.css"];
+      const formatHash = /^sha256-[A-Za-z0-9+/]{43}=$/;
+      if (!formatHash.test(appHash) || !formatHash.test(cssHash)) continue;
+      // SRI mencegah JS dan CSS dari commit berbeda tercampur ketika @main tertahan cache.
+      const css = await ambilDari(base, "styles.css", cssHash);
+      if (!css?.includes(".akses-layar")) continue;
+      const mulai = await muatApp(base, appHash);
       if (!mulai) continue;
       const root = document.createElement("main");
       root.id = "app";
