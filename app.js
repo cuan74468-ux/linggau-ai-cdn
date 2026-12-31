@@ -1,7 +1,7 @@
 (function(script){
 "use strict";
 const base=script.dataset.base;
-const apiKey="";
+const transport=typeof linggauCanvasTransport==="function"?linggauCanvasTransport:null;
 const IMAGE_MODEL = "gemini-3.1-flash-image";
 const TEXT_MODEL = "gemini-3-flash-preview";
 const TYPES = ["image/jpeg","image/png","image/webp"];
@@ -40,9 +40,17 @@ const cancel=()=>controller.abort();let timedOut=false;
 for(const signal of signals){if(signal.aborted)cancel();else signal.addEventListener("abort",cancel,{once:true});}
 const timer=setTimeout(()=>{timedOut=true;controller.abort();},120000);
 try{
-const endpoint="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+apiKey;
-const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},signal:controller.signal,body:JSON.stringify(payload)});
-if(!response.ok)throw Error("AI_HTTP_"+response.status);
+if (!transport) throw Error("AI_BRIDGE_NOT_CONNECTED");
+const response=await transport(model,payload,controller.signal);
+if(!response.ok){
+const info=await response.json().catch(()=>null);
+const status=info?.error?.status;
+const labels=["PERMISSION_DENIED","UNAUTHENTICATED","RESOURCE_EXHAUSTED","NOT_FOUND","INVALID_ARGUMENT"];
+const reasons=["API_KEY_INVALID","API_KEY_SERVICE_BLOCKED","API_KEY_HTTP_REFERRER_BLOCKED","SERVICE_DISABLED","ACCESS_TOKEN_SCOPE_INSUFFICIENT","BILLING_DISABLED","RATE_LIMIT_EXCEEDED"];
+const reason=Array.isArray(info?.error?.details)?info.error.details.find(d=>reasons.includes(d?.reason))?.reason:null;
+console.warn("LINGGAU_AI_DIAGNOSTIC",model,response.status,labels.includes(status)?status:"UNKNOWN",reason||"UNSPECIFIED");
+throw Error("AI_HTTP_"+response.status);
+}
 const json=await response.json();
 const candidate=json?.candidates?.[0], parts=candidate?.content?.parts;
 if(!Array.isArray(parts)||["SAFETY","BLOCKLIST","PROHIBITED_CONTENT","RECITATION"].includes(candidate?.finishReason))throw Error("AI_NO_VALID_OUTPUT");
@@ -63,7 +71,7 @@ throw e;
 }finally{clearTimeout(timer);for(const signal of signals)signal.removeEventListener("abort",cancel);inFlight=false;}
 }
 const aiBridge=Object.freeze({
-available:true,
+available:Boolean(transport),
 editImage:req=>request("edit",req),
 generateImage:req=>request("image",req),
 generateText:req=>request("text",req)

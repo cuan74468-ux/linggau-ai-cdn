@@ -1,6 +1,6 @@
 {
   "versi": "0.3.0",
-  "commit": "da778b2511c8967060c1cf3db15ee780893287ec",
+  "commit": "a85e5d3386d61e946d0d12f85a85cad4484b9806",
   "jumlahModul": 45,
   "dibangunOleh": "scripts/build-cdn.mjs"
 }
