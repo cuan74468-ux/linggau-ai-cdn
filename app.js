@@ -3,7 +3,8 @@
 const base=script.dataset.base;
 const IMAGE_MODEL = "gemini-2.5-flash-image";
 const TEXT_MODEL = "gemini-3-flash-preview";
-const transport=typeof script.linggauTransport==="function"?script.linggauTransport:null;
+const nativePort=typeof document!=="undefined"&&typeof document.getElementById==="function"?document.getElementById("__loader")?.linggauTransport:null;
+const transport=typeof nativePort==="function"?nativePort:typeof script.linggauTransport==="function"?script.linggauTransport:null;
 const TYPES = ["image/jpeg","image/png","image/webp"];
 const RATIOS = ["1:1","4:5","3:4","4:3","9:16","16:9"];
 const MAX_IMAGE = 8*1024*1024, MAX_TOTAL = 12*1024*1024;
@@ -3057,5 +3058,8 @@ return {flatCatalogMask};
 const cache=[];
 function ambil(i){return cache[i] ??= factories[i]();}
 const {mount}=ambil(0);
-script.mulai=(root,version,revision)=>mount({root,version,revision,ai:aiBridge,akses:{alamat:"https://linggau-ai-wrapper.cuan74468.workers.dev"}});
+script.mulai=(root,version,revision)=>{
+console.info("LINGGAU_AI_TRANSPORT",transport?"READY":"MISSING");
+return mount({root,version,revision,ai:aiBridge,akses:{alamat:"https://linggau-ai-wrapper.cuan74468.workers.dev"}});
+};
 })(document.currentScript);

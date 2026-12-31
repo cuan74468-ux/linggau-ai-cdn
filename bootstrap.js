@@ -58,7 +58,12 @@
     return new Promise((selesai) => {
       const s = document.createElement("script");
       s.dataset.base = base;
-      if (typeof entry?.linggauTransport === "function") s.linggauTransport = entry.linggauTransport;
+      // Canvas dapat mengganti node skrip saat menyiapkan pratinjau. Port
+      // pada loader biasa tetap hidup sampai mount; entry/ID mendukung shell lama.
+      const port = document.getElementById("__loader")?.linggauTransport
+        ?? entry?.linggauTransport
+        ?? document.getElementById("linggau-bootstrap")?.linggauTransport;
+      if (typeof port === "function") s.linggauTransport = port;
       s.integrity = integrity;
       s.crossOrigin = "anonymous";
       s.src = base + "/app.js";
