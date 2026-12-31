@@ -157,14 +157,40 @@ const inputKode=el("input");inputKode.inputMode="numeric";inputKode.maxLength=6;
 const tombolKode=el("button","Masuk","primary");tombolKode.type="button";tombolKode.hidden=true;
 const bantuan=el("small","Kode berlaku 5 menit dan hanya bisa dipakai sekali.");
 formulir.append(el("label","Email pembeli"),inputEmail,tombolEmail,el("label","Kode masuk"),inputKode,tombolKode,bantuan);
-const kotak=el("div",null,"masuk-kotak");kotak.append(judul,pesan,formulir);layar.append(kotak);root.replaceChildren(layar);
+const kotak=el("div",null,"masuk-kotak");kotak.append(judul,pesan,formulir);layar.append(kotak);
 const tulis=t=>{pesan.textContent=t;};
-if(!gerbang.siap){tulis("Layanan akun belum diatur. Hubungi admin.");tombolEmail.disabled=true;inputEmail.disabled=true;inputKode.disabled=true;tombolKode.disabled=true;return {unmount(){root.replaceChildren();}};}
-let emailAktif="",sibuk=false;
+if(!gerbang.siap){root.replaceChildren(layar);tulis("Layanan akun belum diatur. Hubungi admin.");tombolEmail.disabled=true;inputEmail.disabled=true;inputKode.disabled=true;tombolKode.disabled=true;return {unmount(){root.replaceChildren();}};}
+let emailAktif="",sibuk=false,selesai=false,studioHandle=null;
+const ulang=button("Coba periksa sesi lagi",()=>{if(!sibuk)void pulihkan();},"primary");ulang.hidden=true;kotak.append(ulang);
+const tampilLogin=()=>{if(selesai||signal?.aborted)return;root.replaceChildren(layar);};
+async function bukaStudio(akun){
+if(selesai||signal?.aborted)return;
+studioHandle=await mountInti({root,ai,version,revision,signal,lisensi:akun,keluar:async()=>{
+const keluarServer=gerbang.keluar();
+studioHandle?.unmount();studioHandle=null;
+emailAktif="";inputEmail.value="";inputKode.value="";tombolKode.hidden=true;ulang.hidden=true;
+buka();tulis("Anda telah keluar.");tampilLogin();await keluarServer;
+}});
+if(selesai||signal?.aborted)studioHandle?.unmount();
+}
+async function pulihkan(){
+if(selesai||signal?.aborted)return;
+if(!gerbang.adaToken()){tampilLogin();return;}
+kunci();ulang.hidden=true;
+root.replaceChildren(el("p","Memeriksa sesi…","akses-layar"));
+try{
+const isi=await gerbang.periksaSesi();
+if(selesai||signal?.aborted)return;
+if(isi){await bukaStudio(isi.akun);return;}
+tulis("Sesi tidak berlaku. Silakan masuk lagi.");tampilLogin();
+}catch{
+tulis("Sesi belum dapat diperiksa. Periksa koneksi, lalu coba lagi.");ulang.hidden=false;tampilLogin();
+}finally{buka();}
+}
 const kunci=()=>{sibuk=true;tombolEmail.disabled=true;tombolKode.disabled=true;};
 const buka=()=>{sibuk=false;tombolEmail.disabled=false;tombolKode.disabled=false;};
 formulir.addEventListener("submit",async event=>{
-event.preventDefault();if(sibuk)return;
+event.preventDefault();if(sibuk||selesai||signal?.aborted)return;
 emailAktif=String(inputEmail.value||"").trim().toLowerCase();
 if(!emailAktif){tulis("Isi email Anda dulu.");return;}
 kunci();tulis("Mengirim kode…");
@@ -173,17 +199,18 @@ catch(e){tulis(e?.message||"Gagal mengirim kode. Coba lagi.");}
 finally{buka();}
 });
 tombolKode.addEventListener("click",async()=>{
-if(sibuk)return;
+if(sibuk||selesai||signal?.aborted)return;
 const kode=String(inputKode.value||"").replace(/[^0-9]/g,"");
 if(kode.length!==6){tulis("Kode harus 6 angka.");return;}
 kunci();tulis("Memeriksa kode…");
 try{
 const isi=await gerbang.verifikasi(emailAktif,kode,sidikPerangkat());
-layar.remove();
-return await mountInti({root,ai,version,revision,signal,lisensi:isi.akun,keluar:()=>gerbang.keluar()});
+ulang.hidden=true;
+await bukaStudio(isi.akun);
 }catch(e){tulis(e?.message||"Kode salah. Coba lagi.");buka();}
 });
-return {unmount(){root.replaceChildren();}};
+await pulihkan();
+return {unmount(){selesai=true;studioHandle?.unmount();root.replaceChildren();}};
 }
 async function mountInti({root,ai,version,revision="",signal,lisensi=null,keluar=null}){
 if(!(root instanceof HTMLElement))throw new Error("APP_ROOT_INVALID");
@@ -216,7 +243,7 @@ studio.append(top,frame,mobileBar);root.replaceChildren(css,studio);
 let active=false, disposed=false, viewEpoch=0, current=null, slots=[], result=null, page="home",activeCategory="all";
 const tell=t=>{global.textContent=t;global.hidden=!t;};
 const compact=window.matchMedia("(max-width: 700px)");
-function setNav(){for(const b of studio.querySelectorAll(".nav button, .nav input, .mobile-bar button, .workspace-favorite"))b.disabled=active;}
+function setNav(){for(const b of studio.querySelectorAll(".nav button, .nav input, .mobile-bar button, .workspace-favorite, .logout-btn"))b.disabled=active;}
 function change(fn){if(active||disposed)return;closeConfirmation();++viewEpoch;tell("");fn();renderNavigation();view.focus({preventScroll:true});view.scrollIntoView({block:"start"});if(compact.matches){const selected=mobileRail.querySelector("[aria-current=page]");if(selected){const r=mobileRail.getBoundingClientRect(),s=selected.getBoundingClientRect();if(s.left<r.left||s.right>r.right)mobileRail.scrollLeft+=s.left-r.left-(r.width-s.width)/2;}}}
 const home=button("Asisten AI",()=>change(chatHome),"nav-main");
 const recent=button("Aset sesi",()=>change(history),"nav-main");
@@ -242,8 +269,9 @@ function favoriteButton(f,after){const b=button("",()=>{if(active||disposed)retu
 function syncFavoriteButton(b,f){const yes=favorites.has(f.id);b.textContent=yes?"★":"☆";b.setAttribute("aria-pressed",String(yes));b.setAttribute("aria-label",(yes?"Hapus dari favorit: ":"Tambahkan ke favorit: ")+f.title);b.title=yes?"Hapus dari favorit":"Tambahkan ke favorit";}
 function syncFavoriteNav(){favoriteNav.textContent="Favorit ("+favorites.list().length+")";favoriteNav.setAttribute("aria-current",page==="category"&&catalogFavorites?"page":"false");}
 let catalogFavorites=false;
-const keluarBtn=keluar?button("Keluar dari akun",()=>{if(active||disposed)return;keluar().finally(()=>{location.reload();});},"nav-main"):null;
-nav.append(el("small","RUANG KERJA","nav-section-label"),home,recent,favoriteNav,sideSearch,el("small","KATEGORI ALAT","nav-section-label"),groups,clear,...(keluarBtn?[keluarBtn]:[]));
+const keluarBtn=keluar?button("Keluar",()=>{if(active||disposed)return;void keluar();},"logout-btn"):null;
+if(keluarBtn)topActions.append(keluarBtn);
+nav.append(el("small","RUANG KERJA","nav-section-label"),home,recent,favoriteNav,sideSearch,el("small","KATEGORI ALAT","nav-section-label"),groups,clear);
 if(lisensi&&lisensi.email)nav.append(el("small","Masuk sebagai "+String(lisensi.email)+(lisensi.masa_berlaku?" · berlaku sampai "+String(lisensi.masa_berlaku):""),"nav-section-label"));
 const mobileButtons=new Map();
 const categoryNames=["Foto","Editor","Desain","Bisnis","Edukasi","Media","Kreatif"];
@@ -462,7 +490,7 @@ const info=el("details",null,"chat-info");info.append(el("summary","Tentang asis
 form.append(inputRow,status,info);
 panel.append(bar,intro,messages,form);view.replaceChildren(panel);
 let started=conversation.list().length>0;
-function draw(pending="",latest=false){
+function draw(pending="",latest=false,gagal=false){
 const turns=conversation.list();intro.hidden=started;messages.hidden=!started;messages.replaceChildren();
 for(const turn of turns){
 const u=el("article",null,"chat-user");u.append(el("strong","Anda"),el("p",turn.user,"chat-body"));
@@ -472,7 +500,7 @@ a.append(button("Salin jawaban",async()=>{let tmp=a.querySelector("textarea");if
 messages.append(u,a);
 }
 if(pending){
-const u=el("article",null,"chat-user");u.append(el("strong","Anda"),el("p",pending,"chat-body"));messages.append(u);
+const u=el("article",null,"chat-user");u.append(el("strong","Anda"),el("p",pending,"chat-body"));if(gagal)u.append(el("small","Belum berhasil · pesan dapat dikirim ulang"));messages.append(u);
 messages.scrollTop=messages.scrollHeight;
 }else if(latest){
 const answer=messages.lastElementChild;
@@ -480,13 +508,17 @@ if(answer)messages.scrollTop+=answer.getBoundingClientRect().top-messages.getBou
 }
 }
 function resizeComposer(){field.style.height="auto";field.style.height=Math.max(44,Math.min(112,field.scrollHeight))+"px";}
-function refreshChat(){send.disabled=active||!field.value.trim()||!client.available().textToText;field.disabled=active;fresh.disabled=active;send.textContent=active?"…":"↑";send.setAttribute("aria-label",active?"Pesan sedang diproses":"Kirim pesan");send.title=active?"Pesan sedang diproses":"Kirim pesan";send.setAttribute("aria-busy",String(active));resizeComposer();setNav();}
+function refreshChat(){send.disabled=active||!field.value.trim()||!client.available().textToText;field.disabled=active;if(!active&&!client.available().textToText)status.textContent=friendlyError(Error("AI_BRIDGE_NOT_CONNECTED"));fresh.disabled=active;send.textContent=active?"…":"↑";send.setAttribute("aria-label",active?"Pesan sedang diproses":"Kirim pesan");send.title=active?"Pesan sedang diproses":"Kirim pesan";send.setAttribute("aria-busy",String(active));resizeComposer();setNav();}
 field.addEventListener("input",refreshChat);
+field.addEventListener("keydown",e=>{
+if(e.key!=="Enter"||e.shiftKey||e.ctrlKey||e.altKey||e.metaKey||e.isComposing||e.keyCode===229)return;
+e.preventDefault();if(!active&&field.value.trim())form.requestSubmit();
+});
 form.addEventListener("submit",async e=>{
-e.preventDefault();if(active||!field.value.trim()||!client.available().textToText)return;
+e.preventDefault();if(active||disposed||!field.value.trim())return;if(!client.available().textToText){status.textContent=friendlyError(Error("AI_BRIDGE_NOT_CONNECTED"));return;}
 const input=field.value.trim();let prompt;try{prompt=conversation.prompt(input);}catch(e){status.textContent=friendlyError(e);return;}closeConfirmation();active=true;started=true;info.open=false;draw(input);status.textContent="Memproses pesan…";refreshChat();
 try{const res=await client.chat(prompt);if(disposed||signal?.aborted)return;conversation.append(input,res.text);field.value="";draw("",true);status.textContent="";ready.textContent="Siap digunakan";}
-catch(e){if(!disposed){draw();status.textContent=friendlyError(e);ready.textContent="Proses belum berhasil";}}
+catch(e){if(!disposed){draw(input,false,true);status.textContent=friendlyError(e);ready.textContent="Proses belum berhasil";}}
 finally{active=false;if(!disposed){refreshChat();if(!compact.matches)field.focus({preventScroll:true});}}
 });
 draw();refreshChat();
@@ -2404,23 +2436,33 @@ return adalahKanalUji(id) ? LABEL_KANAL_UJI : '';
 }
 const KUNCI_SIMPAN = 'linggau-sesi-v1';
 const PESAN_BAKAR = 'Layanan akun belum diatur. Hubungi admin.';
-function buatGerbangAkses({ alamat = '', simpan = globalThis.sessionStorage, ambil = globalThis.fetch } = {}) {
+function buatGerbangAkses({ alamat = '', simpan, ambil = globalThis.fetch } = {}) {
 const alamatBersih = String(alamat || '').replace(/\/+$/, '');
+const aman = (nama) => { try { return globalThis[nama]; } catch { return null; } };
+const tempat = simpan !== undefined ? [simpan] : [aman('localStorage'), aman('sessionStorage')];
+const storages = [...new Set(tempat.filter(Boolean))];
 function bacaSimpanan() {
+for (const storage of storages) {
 try {
-return simpan?.getItem(KUNCI_SIMPAN) ?? null;
-} catch {
+const nilai = storage.getItem(KUNCI_SIMPAN);
+if (nilai) return nilai;
+} catch { }
+}
 return null;
 }
-}
 function tulisSimpanan(nilai) {
+let tersimpan = false;
+for (const storage of storages) {
 try {
-if (nilai) simpan?.setItem(KUNCI_SIMPAN, nilai);
-else simpan?.removeItem(KUNCI_SIMPAN);
-} catch {
+if (nilai && !tersimpan) {
+storage.setItem(KUNCI_SIMPAN, nilai);
+tersimpan = true;
+} else storage.removeItem(KUNCI_SIMPAN);
+} catch { }
 }
 }
 let token = bacaSimpanan();
+const akunSah = (isi) => isi.akun && typeof isi.akun === 'object' && typeof isi.akun.email === 'string' && isi.akun.email.length > 0;
 async function panggil(jalur, { metode = 'POST', badan, pakaiToken = false } = {}) {
 if (!alamatBersih) throw new Error('AKUN_BELUM_DIATUR');
 const kepala = { 'content-type': 'application/json' };
@@ -2431,6 +2473,7 @@ kepala.authorization = 'Bearer ' + token;
 const respons = await ambil(alamatBersih + jalur, {
 method: metode,
 headers: kepala,
+...(typeof globalThis.AbortSignal?.timeout === "function" ? { signal: AbortSignal.timeout(12000) } : {}),
 body: badan === undefined ? undefined : JSON.stringify(badan)
 });
 let isi = null;
@@ -2456,6 +2499,7 @@ async verifikasi(email, kode, perangkat) {
 const isi = await panggil('/verifikasi-otp', {
 badan: { email: String(email || '').trim().toLowerCase(), kode: String(kode || '').trim(), perangkat: perangkat || 'perangkat-ini' }
 });
+if (!akunSah(isi) || typeof isi.token !== 'string' || !isi.token) throw new Error(PESAN_BAKAR);
 token = isi.token;
 tulisSimpanan(token);
 return isi;
@@ -2464,6 +2508,8 @@ async periksaSesi() {
 if (!token) return null;
 try {
 const isi = await panggil('/sesi', { metode: 'GET', pakaiToken: true });
+if (!akunSah(isi)) throw new Error(PESAN_BAKAR);
+tulisSimpanan(token); 
 return isi;
 } catch (e) {
 if (e.status === 401 || e.status === 403) {
@@ -2475,12 +2521,10 @@ throw e;
 }
 },
 async keluar() {
-try {
-if (token) await panggil('/keluar', { metode: 'POST', pakaiToken: true });
-} catch {
-}
+const permintaan = token ? panggil('/keluar', { metode: 'POST', pakaiToken: true }) : null;
 token = null;
 tulisSimpanan(null);
+try { await permintaan; } catch { }
 },
 adaToken() {
 return Boolean(token);
