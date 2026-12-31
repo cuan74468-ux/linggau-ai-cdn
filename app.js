@@ -140,12 +140,25 @@ const inputEmail=el("input");inputEmail.type="email";inputEmail.autocomplete="em
 const tombolEmail=el("button","Kirim kode","primary");tombolEmail.type="submit";
 const inputKode=el("input");inputKode.inputMode="numeric";inputKode.maxLength=6;inputKode.placeholder="6 angka";inputKode.setAttribute("aria-label","Kode dari email");inputKode.autocomplete="one-time-code";
 const tombolKode=el("button","Masuk","primary");tombolKode.type="button";tombolKode.hidden=true;
-const bantuan=el("small","Kode berlaku 5 menit dan hanya bisa dipakai sekali.");
+const bantuan=el("small","Kode berlaku 5 menit dan hanya bisa dipakai sekali. Jika sudah punya kode, langsung masukkan tanpa meminta kode baru.");
 formulir.append(el("label","Email pembeli"),inputEmail,tombolEmail,el("label","Kode masuk"),inputKode,tombolKode,bantuan);
 const kotak=el("div",null,"masuk-kotak");kotak.append(judul,pesan,formulir);layar.append(kotak);
 const tulis=t=>{pesan.textContent=t;};
 if(!gerbang.siap){root.replaceChildren(layar);tulis("Layanan akun belum diatur. Hubungi admin.");tombolEmail.disabled=true;inputEmail.disabled=true;inputKode.disabled=true;tombolKode.disabled=true;return {unmount(){root.replaceChildren();}};}
 let emailAktif="",sibuk=false,selesai=false,studioHandle=null;
+let batasKirim=0,timerKirim=null;
+function resetJeda(){batasKirim=0;if(timerKirim!==null){clearInterval(timerKirim);timerKirim=null;}}
+function perbaruiKirim(){
+const detik=Math.max(0,Math.ceil((batasKirim-Date.now())/1000));
+tombolEmail.disabled=sibuk||detik>0;
+tombolEmail.textContent=detik>0?"Kirim ulang dalam "+detik+" dtk":"Kirim kode";
+if(!detik&&timerKirim!==null){clearInterval(timerKirim);timerKirim=null;}
+}
+function mulaiJeda(detik){
+batasKirim=Math.max(batasKirim,Date.now()+Math.max(1,Math.min(900,Number(detik)||60))*1000);
+if(timerKirim===null)timerKirim=setInterval(perbaruiKirim,1000);
+perbaruiKirim();
+}
 const ulang=button("Coba periksa sesi lagi",()=>{if(!sibuk)void pulihkan();},"primary");ulang.hidden=true;kotak.append(ulang);
 const tampilLogin=()=>{if(selesai||signal?.aborted)return;root.replaceChildren(layar);};
 async function bukaStudio(akun){
@@ -153,49 +166,63 @@ if(selesai||signal?.aborted)return;
 studioHandle=await mountInti({root,ai,version,revision,signal,lisensi:akun,keluar:async()=>{
 const keluarServer=gerbang.keluar();
 studioHandle?.unmount();studioHandle=null;
-emailAktif="";inputEmail.value="";inputKode.value="";tombolKode.hidden=true;ulang.hidden=true;
+emailAktif="";inputEmail.value="";inputKode.value="";tombolKode.hidden=true;ulang.hidden=true;formulir.style.display="";resetJeda();
 buka();tulis("Anda telah keluar.");tampilLogin();await keluarServer;
 }});
 if(selesai||signal?.aborted)studioHandle?.unmount();
 }
 async function pulihkan(){
 if(selesai||signal?.aborted)return;
-if(!gerbang.adaToken()){tampilLogin();return;}
+if(!gerbang.adaToken()){formulir.style.display="";tampilLogin();return;}
 kunci();ulang.hidden=true;
 root.replaceChildren(el("p","Memeriksa sesi…","akses-layar"));
 try{
 const isi=await gerbang.periksaSesi();
 if(selesai||signal?.aborted)return;
 if(isi){await bukaStudio(isi.akun);return;}
-tulis("Sesi tidak berlaku. Silakan masuk lagi.");tampilLogin();
+formulir.style.display="";tulis("Sesi tidak berlaku. Silakan masuk lagi.");tampilLogin();
 }catch{
-tulis("Sesi belum dapat diperiksa. Periksa koneksi, lalu coba lagi.");ulang.hidden=false;tampilLogin();
+formulir.style.display="none";tulis("Sesi masih tersimpan. Periksa koneksi, lalu coba lagi. Tidak perlu meminta kode baru.");ulang.hidden=false;tampilLogin();
 }finally{buka();}
 }
-const kunci=()=>{sibuk=true;tombolEmail.disabled=true;tombolKode.disabled=true;};
-const buka=()=>{sibuk=false;tombolEmail.disabled=false;tombolKode.disabled=false;};
+const kunci=()=>{sibuk=true;inputEmail.disabled=true;tombolKode.disabled=true;perbaruiKirim();};
+const buka=()=>{sibuk=false;inputEmail.disabled=false;tombolKode.disabled=false;perbaruiKirim();};
 formulir.addEventListener("submit",async event=>{
 event.preventDefault();if(sibuk||selesai||signal?.aborted)return;
+if(document.activeElement===inputKode){void verifikasiKode();return;}
+if(Date.now()<batasKirim)return;
 emailAktif=String(inputEmail.value||"").trim().toLowerCase();
-if(!emailAktif){tulis("Isi email Anda dulu.");return;}
+if(!emailAktif||!inputEmail.checkValidity()){tulis("Isi email yang benar terlebih dahulu.");return;}
 kunci();tulis("Mengirim kode…");
-try{await gerbang.masukkanEmail(emailAktif);tombolKode.hidden=false;inputKode.focus();tulis("Kode 6 angka sudah dikirim ke email Anda. Masukkan kodenya di sini.");}
-catch(e){tulis(e?.message||"Gagal mengirim kode. Coba lagi.");}
-finally{buka();}
+try{
+const hasil=await gerbang.masukkanEmail(emailAktif);
+if(selesai||signal?.aborted)return;
+mulaiJeda(hasil.kirim_ulang_detik??60);tombolKode.hidden=false;inputKode.focus();tulis("Kode 6 angka sudah dikirim ke email Anda. Masukkan kodenya di sini.");
+}catch(e){
+if(selesai||signal?.aborted)return;
+if(e?.status===429){mulaiJeda(e.tungguDetik??60);tombolKode.hidden=false;tulis((e.message||"Tunggu sebelum mengirim kode baru.")+" Jika masih punya kode yang berlaku, langsung masukkan.");}
+else tulis(e?.message||"Gagal mengirim kode. Coba lagi.");
+}finally{buka();}
 });
-tombolKode.addEventListener("click",async()=>{
+async function verifikasiKode(){
 if(sibuk||selesai||signal?.aborted)return;
+emailAktif=String(inputEmail.value||"").trim().toLowerCase();
+if(!emailAktif||!inputEmail.checkValidity()){tulis("Isi email yang benar terlebih dahulu.");return;}
 const kode=String(inputKode.value||"").replace(/[^0-9]/g,"");
 if(kode.length!==6){tulis("Kode harus 6 angka.");return;}
 kunci();tulis("Memeriksa kode…");
 try{
 const isi=await gerbang.verifikasi(emailAktif,kode,sidikPerangkat());
-ulang.hidden=true;
+if(selesai||signal?.aborted)return;
+resetJeda();ulang.hidden=true;
 await bukaStudio(isi.akun);
 }catch(e){tulis(e?.message||"Kode salah. Coba lagi.");buka();}
-});
+}
+inputKode.addEventListener("input",()=>{if(inputKode.value.replace(/[^0-9]/g,"").length===6)tombolKode.hidden=false;});
+inputKode.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();void verifikasiKode();}});
+tombolKode.addEventListener("click",()=>{void verifikasiKode();});
 await pulihkan();
-return {unmount(){selesai=true;studioHandle?.unmount();root.replaceChildren();}};
+return {unmount(){selesai=true;resetJeda();studioHandle?.unmount();root.replaceChildren();}};
 }
 async function mountInti({root,ai,version,revision="",signal,lisensi=null,keluar=null}){
 if(!(root instanceof HTMLElement))throw new Error("APP_ROOT_INVALID");
@@ -2471,6 +2498,9 @@ if (!respons.ok || !isi || isi.ok !== true) {
 const pesan = isi && typeof isi.pesan === 'string' && isi.pesan ? isi.pesan : PESAN_BAKAR;
 const galat = new Error(pesan);
 galat.status = respons.status;
+if (respons.status === 429 && Number.isFinite(Number(isi?.retry_after_detik))) {
+galat.tungguDetik = Math.max(1, Math.min(900, Math.ceil(Number(isi.retry_after_detik))));
+}
 throw galat;
 }
 return isi;
