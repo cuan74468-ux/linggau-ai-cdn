@@ -1,9 +1,25 @@
 (function(script){
 "use strict";
 const base=script.dataset.base;
-const transport=typeof linggauCanvasTransport==="function"?linggauCanvasTransport:null;
-const IMAGE_MODEL = "gemini-3.1-flash-image";
-const TEXT_MODEL = "gemini-3-flash-preview";
+const IMAGE_MODEL = "gemini-2.5-flash-image-preview";
+const TEXT_MODEL = "gemini-2.0-flash";
+function transport(model, payload, signal) {
+const apiKey = "";
+let endpoint;
+if (model === TEXT_MODEL) {
+endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=" + apiKey;
+} else if (model === IMAGE_MODEL) {
+endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image-preview:generateContent?key=" + apiKey;
+} else {
+throw Error("AI_INPUT_INVALID");
+}
+return fetch(endpoint, {
+method: "POST",
+headers: {"Content-Type": "application/json"},
+signal,
+body: JSON.stringify(payload)
+});
+}
 const TYPES = ["image/jpeg","image/png","image/webp"];
 const RATIOS = ["1:1","4:5","3:4","4:3","9:16","16:9"];
 const MAX_IMAGE = 8*1024*1024, MAX_TOTAL = 12*1024*1024;
@@ -24,7 +40,7 @@ if (!["edit","image","text"].includes(kind) || typeof prompt !== "string" || !pr
 const sizes=images.map(bytes);
 if(sizes.some(n=>n>MAX_IMAGE)||sizes.reduce((a,b)=>a+b,0)>MAX_TOTAL) throw Error("IMAGE_LIMIT");
 const parts=[{text:prompt.trim()},...images.map(i=>({inlineData:{mimeType:i.mimeType,data:i.base64}}))];
-const generationConfig=kind==="text"?{responseModalities:["TEXT"]}:{responseModalities:["TEXT","IMAGE"]};
+const generationConfig=kind==="text"?{}:{responseModalities:["TEXT","IMAGE"]};
 if(aspectRatio) generationConfig.imageConfig={aspectRatio};
 return {model:kind==="text"?TEXT_MODEL:IMAGE_MODEL,payload:{contents:[{role:"user",parts}],generationConfig}};
 }
@@ -40,7 +56,6 @@ const cancel=()=>controller.abort();let timedOut=false;
 for(const signal of signals){if(signal.aborted)cancel();else signal.addEventListener("abort",cancel,{once:true});}
 const timer=setTimeout(()=>{timedOut=true;controller.abort();},120000);
 try{
-if (!transport) throw Error("AI_BRIDGE_NOT_CONNECTED");
 const response=await transport(model,payload,controller.signal);
 if(!response.ok){
 const info=await response.json().catch(()=>null);
@@ -71,7 +86,7 @@ throw e;
 }finally{clearTimeout(timer);for(const signal of signals)signal.removeEventListener("abort",cancel);inFlight=false;}
 }
 const aiBridge=Object.freeze({
-available:Boolean(transport),
+available:true,
 editImage:req=>request("edit",req),
 generateImage:req=>request("image",req),
 generateText:req=>request("text",req)
