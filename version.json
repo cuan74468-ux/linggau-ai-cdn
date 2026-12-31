@@ -1,0 +1,6 @@
+{
+  "versi": "0.3.0",
+  "commit": "9e67d8583fca1dbcd3b95ec399c1254c09f0d0f9",
+  "jumlahModul": 49,
+  "dibangunOleh": "scripts/build-cdn.mjs"
+}
