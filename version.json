@@ -1,12 +1,12 @@
 {
   "versi": "0.3.0",
-  "commit": "06770aaa1ef7c1d5f402db3c4095408bccb76c8f",
+  "commit": "905e84f17a720b5f7a5bea433f591e08fca4c9e3",
   "jumlahModul": 45,
   "dibangunOleh": "scripts/build-cdn.mjs",
   "integrity": {
     "bootstrap.js": "sha256-BCOFF7de/NEd+0i1oPJyuGWPsHLE0FOLsiX7BqqQ+f4=",
-    "app.js": "sha256-fsD85EpR9DUcF9qInOplrqgHfBYdFIdbsHNg+MphyEU=",
-    "styles.css": "sha256-wJAzG5bxW6ygko86UnodYe1Ur3oCllP9CkWeGlpZmWU=",
+    "app.js": "sha256-xAV7EBkOEvp2KVyn3VlCSW0HXjmkhPLb8Kl1DKkznHk=",
+    "styles.css": "sha256-kjx1nzkZjmwgbttNEQc3hcU9p1/qLEj4inU5i69rM6g=",
     "linggau-mark.svg": "sha256-hsp3LAeKzG0pmkb/I03pCF9Swhiy2/aMgh5Xq1oEEec="
   }
 }
