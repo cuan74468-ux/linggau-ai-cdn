@@ -16,4 +16,4 @@ URL: https://cdn.jsdelivr.net/gh/cuan74468-ux/linggau-ai-cdn@main/<file>
 
 Canvas shell references the @main branch URL and stays stable across releases — paste once. Build pipeline purges jsDelivr cache after each build.
 
-Last build: 2027-01-01T02:24:05Z
+Last build: 2027-01-01T02:29:02Z
